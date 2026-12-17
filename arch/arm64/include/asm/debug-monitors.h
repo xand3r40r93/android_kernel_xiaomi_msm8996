@@ -57,6 +57,9 @@
  * BRK instruction for provoking a fault on purpose
  * Unlike kgdb, #imm16 value with unallocated handler is used for faulting.
  */
+#define BRK64_ESR_UPROBES	0x0005
+#define BRK64_OPCODE_UPROBES	(AARCH64_BREAK_MON | (BRK64_ESR_UPROBES << 5))
+
 #define AARCH64_BREAK_FAULT	(AARCH64_BREAK_MON | (FAULT_BRK_IMM << 5))
 
 #define AARCH64_BREAK_KGDB_DYN_DBG	\

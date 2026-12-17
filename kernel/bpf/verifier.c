@@ -524,6 +524,7 @@ static bool is_spillable_regtype(enum bpf_reg_type type)
 {
 	switch (type) {
 	case PTR_TO_MAP_VALUE:
+	case PTR_TO_MAP_VALUE_ADJ:
 	case PTR_TO_MAP_VALUE_OR_NULL:
 	case PTR_TO_STACK:
 	case PTR_TO_CTX:
@@ -1048,7 +1049,8 @@ static int check_func_arg(struct bpf_verifier_env *env, u32 regno,
 		 */
 		if (type == CONST_IMM && reg->imm == 0)
 			/* final test in check_stack_boundary() */;
-		else if (type != PTR_TO_PACKET && type != expected_type)
+		else if (type != PTR_TO_PACKET && type != PTR_TO_MAP_VALUE &&
+			 type != PTR_TO_MAP_VALUE_ADJ && type != expected_type)
 			goto err_type;
 		meta->raw_mode = arg_type == ARG_PTR_TO_RAW_STACK;
 	} else {
@@ -1111,6 +1113,20 @@ static int check_func_arg(struct bpf_verifier_env *env, u32 regno,
 		}
 		if (regs[regno - 1].type == PTR_TO_PACKET)
 			err = check_packet_access(env, regno - 1, 0, reg->imm);
+		else if (regs[regno - 1].type == PTR_TO_MAP_VALUE)
+			err = check_map_access(env, regno - 1, 0, reg->imm);
+		else if (regs[regno - 1].type == PTR_TO_MAP_VALUE_ADJ) {
+			struct bpf_reg_state *m = &regs[regno - 1];
+
+			if (m->min_value < 0 || m->max_value == BPF_REGISTER_MAX_RANGE) {
+				verbose("R%d unbounded map value pointer for helper\n", regno - 1);
+				return -EACCES;
+			}
+			env->varlen_map_value_access = true;
+			err = check_map_access(env, regno - 1, m->min_value, reg->imm);
+			if (!err)
+				err = check_map_access(env, regno - 1, m->max_value, reg->imm);
+		}
 		else
 			err = check_stack_boundary(env, regno - 1, reg->imm,
 						   zero_size_allowed, meta);
@@ -2970,7 +2986,9 @@ static int do_check(struct bpf_verifier_env *env)
 			if (err)
 				return err;
 
-			reset_reg_range_values(regs, insn->dst_reg);
+			/* указатель на map, восстановленный со стека, сохраняет границы из spill */
+			if (!(src_reg_type == FRAME_PTR && regs[insn->dst_reg].type == PTR_TO_MAP_VALUE_ADJ))
+				reset_reg_range_values(regs, insn->dst_reg);
 			if (BPF_SIZE(insn->code) != BPF_W &&
 			    BPF_SIZE(insn->code) != BPF_DW) {
 				insn_idx++;

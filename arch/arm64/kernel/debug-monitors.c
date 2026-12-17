@@ -246,6 +246,10 @@ static int single_step_handler(unsigned long addr, unsigned int esr,
 	if (!reinstall_suspended_bps(regs))
 		return 0;
 
+	/* uprobes (бэкпорт из 4.10): сначала хуки шага, потом SIGTRAP */
+	if (user_mode(regs) && call_step_hook(regs, esr) == DBG_HOOK_HANDLED)
+		return 0;
+
 	if (user_mode(regs)) {
 		info.si_signo = SIGTRAP;
 		info.si_errno = 0;
@@ -322,6 +326,10 @@ static int brk_handler(unsigned long addr, unsigned int esr,
 		       struct pt_regs *regs)
 {
 	siginfo_t info;
+
+	/* uprobes (бэкпорт из 4.10): BRK из user mode сначала идёт в break-хуки */
+	if (user_mode(regs) && call_break_hook(regs, esr) == DBG_HOOK_HANDLED)
+		return 0;
 
 	if (user_mode(regs)) {
 		info = (siginfo_t) {

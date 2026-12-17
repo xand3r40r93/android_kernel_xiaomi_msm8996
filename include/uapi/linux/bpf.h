@@ -558,7 +558,8 @@ enum bpf_func_id {
 	 *     inside sk_buff is NULL
 	 */
 	BPF_FUNC_get_socket_uid,
-
+	BPF_FUNC_probe_read_user = 112,
+	BPF_FUNC_probe_read_kernel,
 	__BPF_FUNC_MAX_ID,
 };
 
